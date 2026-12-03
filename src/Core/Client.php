@@ -135,6 +135,7 @@ class Client
             $allParams = array_merge($queryData, $jsonData); // JSON takes precedence
 
             $processedPath = $this->substitutePath($path, $allParams);
+            $this->validatePath($processedPath);
 
             // Remove path parameters from request data to avoid sending them in the body/query
             if (isset($options['json'])) {
@@ -196,6 +197,31 @@ class Client
     }
 
     /**
+     * Rejects paths that would not route to the intended endpoint.
+     */
+    private function validatePath(string $path): void
+    {
+        if (strpbrk($path, '?#\\') !== false) {
+            throw new \InvalidArgumentException('Invalid request path: ' . $path);
+        }
+        foreach (explode('/', $path) as $segment) {
+            for ($i = 0; ; $i++) {
+                if (in_array($segment, ['.', '..'], true) || strpbrk($segment, '/?#\\') !== false) {
+                    throw new \InvalidArgumentException('Invalid request path: ' . $path);
+                }
+                $decoded = rawurldecode($segment);
+                if ($decoded === $segment) {
+                    break;
+                }
+                if ($i === 4) {
+                    throw new \InvalidArgumentException('Invalid request path: ' . $path);
+                }
+                $segment = $decoded;
+            }
+        }
+    }
+
+    /**
      * Remove path parameters from request data
      */
     private function removePathParams(string $path, array $data): array
@@ -229,6 +255,7 @@ class Client
         $allParams = array_merge($queryData, $jsonData); // JSON takes precedence
 
         $processedPath = $this->substitutePath($path, $allParams);
+        $this->validatePath($processedPath);
 
         // Remove path parameters from request data to avoid sending them in the body/query
         if (isset($options['json'])) {
