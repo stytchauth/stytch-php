@@ -333,28 +333,21 @@ class Sessions
      * To force remote validation for all tokens, set max_token_age_seconds to zero or use the
      * authenticate method instead.
      *
+     * Returns an AuthenticateJwtResponse (session and JWT only) when the JWT is verified locally,
+     * or the full AuthenticateResponse from the API when it falls back to network authentication.
+     *
      * @param \Stytch\Consumer\Models\Sessions\AuthenticateJwtRequest|array $request
-     * @return \Stytch\Consumer\Models\Sessions\AuthenticateResponse
+     * @return \Stytch\Consumer\Models\Sessions\AuthenticateResponse|\Stytch\Shared\Consumer\Sessions\AuthenticateJwtResponse
      */
     public function authenticateJwt(
         \Stytch\Consumer\Models\Sessions\AuthenticateJwtRequest|array $request
-    ): \Stytch\Consumer\Models\Sessions\AuthenticateResponse {
+    ): \Stytch\Consumer\Models\Sessions\AuthenticateResponse|\Stytch\Shared\Consumer\Sessions\AuthenticateJwtResponse {
         $data = is_array($request) ? $request : $request->toArray();
 
         try {
-            $session = $this->authenticateJwtLocal($request);
+            $session = $this->authenticateJwtLocal($data);
 
-            // Return same response format as authenticate()
-            // Build a response that matches AuthenticateResponse structure
-            $responseData = [
-                'status_code' => 200,
-                'request_id' => '',
-                'session' => $session,
-                'session_token' => '',
-                'session_jwt' => $data['session_jwt'],
-            ];
-
-            return \Stytch\Consumer\Models\Sessions\AuthenticateResponse::fromArray($responseData);
+            return new \Stytch\Shared\Consumer\Sessions\AuthenticateJwtResponse($session, $data['session_jwt']);
         } catch (\Exception $e) {
             // JWT could not be verified locally. Fall back to Stytch API.
             return $this->authenticate([

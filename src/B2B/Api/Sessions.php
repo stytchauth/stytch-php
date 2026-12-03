@@ -463,30 +463,21 @@ class Sessions
      * To force remote validation for all tokens, set max_token_age_seconds to zero or use the
      * authenticate method instead.
      *
+     * Returns an AuthenticateJwtResponse (session and JWT only) when the JWT is verified locally,
+     * or the full AuthenticateResponse from the API when it falls back to network authentication.
+     *
      * @param \Stytch\B2B\Models\Sessions\AuthenticateJwtRequest|array $request
-     * @return \Stytch\B2B\Models\Sessions\AuthenticateResponse
+     * @return \Stytch\B2B\Models\Sessions\AuthenticateResponse|\Stytch\Shared\B2B\Sessions\AuthenticateJwtResponse
      */
     public function authenticateJwt(
         \Stytch\B2B\Models\Sessions\AuthenticateJwtRequest|array $request
-    ): \Stytch\B2B\Models\Sessions\AuthenticateResponse {
+    ): \Stytch\B2B\Models\Sessions\AuthenticateResponse|\Stytch\Shared\B2B\Sessions\AuthenticateJwtResponse {
         $data = is_array($request) ? $request : $request->toArray();
 
         try {
-            $memberSession = $this->authenticateJwtLocal($request);
+            $memberSession = $this->authenticateJwtLocal($data);
 
-            // Return same response format as authenticate()
-            // Build a response that matches AuthenticateResponse structure
-            $responseData = [
-                'status_code' => 200,
-                'request_id' => '',
-                'member_session' => $memberSession,
-                'session_token' => '',
-                'session_jwt' => $data['session_jwt'],
-                'member' => null,
-                'organization' => null,
-            ];
-
-            return \Stytch\B2B\Models\Sessions\AuthenticateResponse::fromArray($responseData);
+            return new \Stytch\Shared\B2B\Sessions\AuthenticateJwtResponse($memberSession, $data['session_jwt']);
         } catch (\Exception $e) {
             // JWT could not be verified locally. Fall back to Stytch API.
             return $this->authenticate([
