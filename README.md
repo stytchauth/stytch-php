@@ -125,6 +125,21 @@ $client->users->createAsync(['email' => 'user@example.com'])
 
 Local JWT verification (`sessions->authenticateJwtLocal`, `sessions->authenticateJwt`, and `Stytch\Shared\JwtHelpers::authenticateJwtLocal`) accepts tokens signed with RS256 or ML-DSA-44.
 
+`JwtHelpers::authenticateJwtLocal` checks the signature, issuer, audience, and times, but not the scopes or the type of token. If you use it to verify M2M or Connected Apps access tokens, check the scopes yourself and reject session JWTs. Both claims are in the `payload` that it returns:
+
+```php
+use Stytch\Shared\JwtHelpers;
+
+// $jwks is your project's JWKS, as an array of keys indexed by kid
+$payload = JwtHelpers::authenticateJwtLocal($jwks, $accessToken, $projectId)['payload'];
+
+$isSessionJwt = isset($payload['https://stytch.com/session']);
+$scopes = explode(' ', $payload['scope'] ?? '');
+if ($isSessionJwt || !in_array('read:users', $scopes, true)) {
+    // Reject the token
+}
+```
+
 ML-DSA-44 needs PHP 8.4 or newer with OpenSSL 3.5 or newer. Both are required. The SDK's ML-DSA-44 tests run in the `php:8.4-cli-trixie` image. To check your PHP:
 
 ```bash
