@@ -2,6 +2,8 @@
 
 namespace Stytch\Shared;
 
+use Stytch\Core\Client;
+
 /**
  * Policy cache for RBAC (Role-Based Access Control) functionality
  */
@@ -50,6 +52,28 @@ class PolicyCache
             'policy' => $policy,
             'expires_at' => time() + $this->ttl,
         ];
+    }
+
+    /**
+     * Fetch the project's RBAC policy from the API and cache it
+     *
+     * If the policy is already cached and not expired, returns the cached version.
+     *
+     * @param Client $client Stytch API client
+     * @param string $endpoint Path of the RBAC policy endpoint
+     * @return array Policy data
+     * @throws \Stytch\Core\StytchException If the API call fails
+     */
+    public function fetchProjectPolicy(Client $client, string $endpoint): array
+    {
+        $key = "policy:project:{$client->getProjectId()}";
+        $policy = $this->get($key);
+        if ($policy === null) {
+            $policy = $client->get($endpoint)['policy'] ?? [];
+            $this->set($key, $policy);
+        }
+
+        return $policy;
     }
 
     /**

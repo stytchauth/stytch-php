@@ -27,4 +27,67 @@ class M2M
         $this->clients = new M2MClients($this->client);
     }
 
+    // MANUAL(authenticateToken)(SERVICE_METHOD)
+
+    /**
+     * Authenticate an M2M access token locally (without calling the Stytch API).
+     *
+     * M2M access tokens are JWTs signed with the project's JWKs. Pass required_scopes to also check that the
+     * token has a set of scopes.
+     *
+     * If max_token_age_seconds is set, this will return an error if the token was issued (based on the "iat"
+     * claim) more than max_token_age_seconds seconds ago.
+     *
+     * The value for clock_tolerance_seconds is the maximum allowable difference when comparing
+     * timestamps. It defaults to zero.
+     *
+     * @param \Stytch\Shared\Consumer\M2M\AuthenticateTokenRequest|array $request
+     * @param callable(array, array): bool|null $scopeAuthorizationFunc Checks the token's scopes against the
+     *   required scopes. Defaults to \Stytch\Shared\M2MLocal::performAuthorizationCheck.
+     * @return \Stytch\Shared\Consumer\M2M\AuthenticateTokenResponse
+     * @throws \Stytch\Core\MLDSAUnsupportedException
+     * @throws \Stytch\Core\StytchException
+     */
+    public function authenticateToken(
+        \Stytch\Shared\Consumer\M2M\AuthenticateTokenRequest|array $request,
+        ?callable $scopeAuthorizationFunc = null
+    ): \Stytch\Shared\Consumer\M2M\AuthenticateTokenResponse {
+        $data = is_array($request) ? $request : $request->toArray();
+
+        $token = \Stytch\Shared\JwtHelpers::authenticateM2MJwtLocal(
+            $this->jwksCache->fetch($this->projectId),
+            $data['access_token'],
+            $this->projectId,
+            [
+                'clock_tolerance_seconds' => $data['clock_tolerance_seconds'] ?? null,
+                'max_token_age_seconds' => $data['max_token_age_seconds'] ?? null,
+                'base_url' => $this->client->getApiBase(),
+            ]
+        );
+
+        $requiredScopes = $data['required_scopes'] ?? [];
+        $scopeAuthorizationFunc ??= [\Stytch\Shared\M2MLocal::class, 'performAuthorizationCheck'];
+        if ($requiredScopes !== [] && !$scopeAuthorizationFunc($token['scopes'], $requiredScopes)) {
+            throw new \Stytch\Core\StytchException('Missing at least one required scope', 0);
+        }
+
+        return \Stytch\Shared\Consumer\M2M\AuthenticateTokenResponse::fromArray($token);
+    }
+
+    /**
+     * Async version of authenticateToken
+     *
+     * @param \Stytch\Shared\Consumer\M2M\AuthenticateTokenRequest|array $request
+     * @param callable(array, array): bool|null $scopeAuthorizationFunc
+     * @return \GuzzleHttp\Promise\PromiseInterface
+     */
+    public function authenticateTokenAsync(
+        \Stytch\Shared\Consumer\M2M\AuthenticateTokenRequest|array $request,
+        ?callable $scopeAuthorizationFunc = null
+    ): \GuzzleHttp\Promise\PromiseInterface {
+        return \GuzzleHttp\Promise\Create::promiseFor($this->authenticateToken($request, $scopeAuthorizationFunc));
+    }
+    // ENDMANUAL(authenticateToken)
+
+
 }

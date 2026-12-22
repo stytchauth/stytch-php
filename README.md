@@ -123,7 +123,31 @@ $client->users->createAsync(['email' => 'user@example.com'])
 
 ## Verifying JWTs Locally
 
-Local JWT verification (`sessions->authenticateJwtLocal`, `sessions->authenticateJwt`, and `Stytch\Shared\JwtHelpers::authenticateJwtLocal`) accepts tokens signed with RS256 or ML-DSA-44.
+These methods verify a JWT against your project's JWKS, without calling the Stytch API for each token:
+
+| Token | Method |
+| --- | --- |
+| Session JWT | `sessions->authenticateJwtLocal`, `sessions->authenticateJwt` |
+| M2M access token | `m2m->authenticateToken` |
+| Connected Apps access token | `idp->introspectAccessTokenLocal` |
+
+```php
+$response = $client->m2m->authenticateToken([
+    'access_token' => $accessToken,
+    'required_scopes' => ['read:users'],
+]);
+echo $response->clientId;
+
+$response = $client->idp->introspectAccessTokenLocal([
+    'access_token' => $accessToken,
+    'authorization_check' => ['resource_id' => 'documents', 'action' => 'read'],
+]);
+echo $response->subject;
+```
+
+In the B2B client, `authorization_check` also needs an `organization_id`, which has to match the token's Organization.
+
+They all accept tokens signed with RS256 or ML-DSA-44.
 
 ML-DSA-44 needs PHP 8.4 or newer with OpenSSL 3.5 or newer. Both are required. The SDK's ML-DSA-44 tests run in the `php:8.4-cli-trixie` image. To check your PHP:
 
@@ -131,7 +155,7 @@ ML-DSA-44 needs PHP 8.4 or newer with OpenSSL 3.5 or newer. Both are required. T
 php -r 'echo PHP_VERSION, " ", OPENSSL_VERSION_TEXT, "\n";'
 ```
 
-On other runtimes, verifying an ML-DSA-44 token throws `Stytch\Core\MLDSAUnsupportedException` (a subclass of `StytchException`), and RS256 tokens still verify as before. `sessions->authenticateJwt` does not throw it, because it falls back to the Stytch API when a token cannot be verified locally.
+On other runtimes, verifying an ML-DSA-44 token throws `Stytch\Core\MLDSAUnsupportedException` (a subclass of `StytchException`), and RS256 tokens still verify as before. `sessions->authenticateJwt` does not throw it, because it falls back to the Stytch API when a token cannot be verified locally. The other methods have no fallback.
 
 ## Error Handling
 
@@ -175,7 +199,7 @@ $client->users->getAsync(['user_id' => 'invalid-id'])
 
 ## Upgrading to 4.0
 
-Version 4.0 adds local verification of JWTs signed with ML-DSA-44. See [Verifying JWTs Locally](#verifying-jwts-locally) for the PHP and OpenSSL versions that it needs.
+Version 4.0 adds local verification of JWTs signed with ML-DSA-44, and adds `m2m->authenticateToken` and `idp->introspectAccessTokenLocal`. See [Verifying JWTs Locally](#verifying-jwts-locally) for the PHP and OpenSSL versions that it needs.
 
 **Breaking change:** local verification only accepts RS256 and ML-DSA-44. Those are the only algorithms that Stytch signs JWTs with, so this only affects code that passes its own keys to `JwtHelpers::authenticateJwtLocal`.
 

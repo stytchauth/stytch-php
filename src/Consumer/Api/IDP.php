@@ -29,4 +29,72 @@ class IDP
         $this->oauth = new IDPOAuth($this->client);
     }
 
+    // MANUAL(introspectAccessTokenLocal)(SERVICE_METHOD)
+
+    /**
+     * Introspect a Connected Apps access token locally (without calling the introspect endpoint in the API).
+     *
+     * Access tokens are JWTs signed with the project's JWKs. Refresh tokens are not JWTs, so they cannot be
+     * introspected locally.
+     *
+     * If authorization_check is set, this also checks that the token's scopes allow the action on the resource,
+     * based on the project's RBAC policy. The policy is fetched from the API and cached for 5 minutes.
+     *
+     * If max_token_age_seconds is set, this will return an error if the token was issued (based on the "iat"
+     * claim) more than max_token_age_seconds seconds ago.
+     *
+     * The value for clock_tolerance_seconds is the maximum allowable difference when comparing
+     * timestamps. It defaults to zero.
+     *
+     * @param \Stytch\Shared\Consumer\IDP\IntrospectAccessTokenLocalRequest|array $request
+     * @return \Stytch\Shared\Consumer\IDP\IntrospectAccessTokenLocalResponse
+     * @throws \Stytch\Core\MLDSAUnsupportedException
+     * @throws \Stytch\Core\StytchException
+     */
+    public function introspectAccessTokenLocal(
+        \Stytch\Shared\Consumer\IDP\IntrospectAccessTokenLocalRequest|array $request
+    ): \Stytch\Shared\Consumer\IDP\IntrospectAccessTokenLocalResponse {
+        $data = is_array($request) ? $request : $request->toArray();
+
+        $token = \Stytch\Shared\JwtHelpers::introspectAccessTokenLocal(
+            $this->jwksCache->fetch($this->projectId),
+            $data['access_token'],
+            $this->projectId,
+            [
+                'clock_tolerance_seconds' => $data['clock_tolerance_seconds'] ?? null,
+                'max_token_age_seconds' => $data['max_token_age_seconds'] ?? null,
+                'base_url' => $this->client->getApiBase(),
+            ]
+        );
+
+        if (isset($data['authorization_check'])) {
+            $authCheck = is_array($data['authorization_check'])
+                ? $data['authorization_check']
+                : $data['authorization_check']->toArray();
+
+            \Stytch\Shared\RbacLocal::performScopeAuthorizationCheck(
+                $this->policyCache->fetchProjectPolicy($this->client, '/v1/rbac/policy'),
+                $token['scopes'],
+                $authCheck,
+                'User'
+            );
+        }
+
+        return \Stytch\Shared\Consumer\IDP\IntrospectAccessTokenLocalResponse::fromArray($token);
+    }
+
+    /**
+     * Async version of introspectAccessTokenLocal
+     *
+     * @param \Stytch\Shared\Consumer\IDP\IntrospectAccessTokenLocalRequest|array $request
+     * @return \GuzzleHttp\Promise\PromiseInterface
+     */
+    public function introspectAccessTokenLocalAsync(
+        \Stytch\Shared\Consumer\IDP\IntrospectAccessTokenLocalRequest|array $request
+    ): \GuzzleHttp\Promise\PromiseInterface {
+        return \GuzzleHttp\Promise\Create::promiseFor($this->introspectAccessTokenLocal($request));
+    }
+    // ENDMANUAL(introspectAccessTokenLocal)
+
+
 }

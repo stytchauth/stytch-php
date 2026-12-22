@@ -33,6 +33,7 @@ class JwtHelpers
      *   - clock_tolerance_seconds: Tolerance for timestamp validation (default: 0)
      *   - max_token_age_seconds: Maximum age of token in seconds (default: null)
      *   - current_date: Current date for timestamp comparison (default: now)
+     *   - base_url: Base URL of the Stytch API, to also accept as the issuer (default: null)
      * @return array Associative array with 'payload' and 'custom_claims'
      * @throws MLDSAUnsupportedException If the JWT is signed with ML-DSA-44 and this PHP runtime cannot verify it
      * @throws StytchException If validation fails
@@ -104,7 +105,8 @@ class JwtHelpers
 
         // Validate issuer
         $issuer = $payload['iss'] ?? null;
-        if (!$issuer || !self::validateIssuer($issuer, $projectId)) {
+        $baseUrl = isset($options['base_url']) ? rtrim($options['base_url'], '/') : null;
+        if (!$issuer || ($issuer !== $baseUrl && !self::validateIssuer($issuer, $projectId))) {
             throw new StytchException('Invalid issuer', 0);
         }
 
@@ -210,6 +212,94 @@ class JwtHelpers
             'roles' => $sessionClaim['roles'] ?? [],
             'custom_claims' => $customClaims,
         ];
+    }
+
+    /**
+     * Authenticate an M2M access token locally
+     *
+     * @param array $jwks JWKS data indexed by 'kid'
+     * @param string $jwt JWT string to validate
+     * @param string $projectId Stytch project ID
+     * @param array $options Validation options (same as authenticateJwtLocal)
+     * @return array Associative array with 'client_id', 'scopes', and 'custom_claims'
+     * @throws StytchException If validation fails, or if the JWT is not an M2M access token
+     */
+    public static function authenticateM2MJwtLocal(
+        array $jwks,
+        string $jwt,
+        string $projectId,
+        array $options = []
+    ): array {
+        $result = self::authenticateJwtLocal($jwks, $jwt, $projectId, $options);
+        $payload = $result['payload'];
+
+        // Session JWTs are signed with the same project keys as M2M tokens
+        if (array_key_exists(self::SESSION_CLAIM, $payload)) {
+            throw new StytchException('JWT is not an M2M token', 0);
+        }
+
+        $scope = $payload['scope'] ?? null;
+        if (!is_string($scope)) {
+            throw new StytchException('JWT missing scope claim', 0);
+        }
+
+        return [
+            'client_id' => $payload['sub'] ?? '',
+            'scopes' => self::parseScope($scope),
+            'custom_claims' => array_diff_key($result['custom_claims'], ['scope' => true]),
+        ];
+    }
+
+    /**
+     * Introspect a Connected Apps access token locally
+     *
+     * @param array $jwks JWKS data indexed by 'kid'
+     * @param string $jwt JWT string to validate
+     * @param string $projectId Stytch project ID
+     * @param array $options Validation options (same as authenticateJwtLocal)
+     * @return array Associative array with 'subject', 'scope', 'scopes', 'audience', 'expires_at', 'issued_at',
+     *   'issuer', 'not_before', 'token_type', 'organization' (null if the token has none), and 'custom_claims'
+     * @throws StytchException If validation fails
+     */
+    public static function introspectAccessTokenLocal(
+        array $jwks,
+        string $jwt,
+        string $projectId,
+        array $options = []
+    ): array {
+        $result = self::authenticateJwtLocal($jwks, $jwt, $projectId, $options);
+        $payload = $result['payload'];
+
+        $organization = $payload[self::ORGANIZATION_CLAIM] ?? null;
+        $scope = $payload['scope'] ?? null;
+
+        return [
+            'subject' => $payload['sub'] ?? '',
+            'scope' => $scope,
+            'scopes' => self::parseScope($scope ?? ''),
+            'audience' => $payload['aud'],
+            'expires_at' => $payload['exp'] ?? null,
+            'issued_at' => $payload['iat'] ?? null,
+            'issuer' => $payload['iss'],
+            'not_before' => $payload['nbf'] ?? null,
+            'token_type' => 'access_token',
+            'organization' => $organization === null ? null : (array) $organization,
+            'custom_claims' => array_diff_key(
+                $result['custom_claims'],
+                ['scope' => true, 'client_id' => true, 'token_type' => true]
+            ),
+        ];
+    }
+
+    /**
+     * Split a space-separated scope claim into a list of scopes
+     *
+     * @param string $scope Scope claim
+     * @return array List of scopes
+     */
+    private static function parseScope(string $scope): array
+    {
+        return preg_split('/ +/', $scope, -1, PREG_SPLIT_NO_EMPTY);
     }
 
     /**
