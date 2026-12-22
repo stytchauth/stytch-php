@@ -323,6 +323,18 @@ final class AccessTokenTest extends TestCase
     }
 
     #[DataProvider('idpMethods')]
+    public function testIntrospectRejectsSessionJwt(string $method, string $alg): void
+    {
+        $token = $this->sign($this->tokenClaims(['https://stytch.com/session' => ['id' => 'session-test-1']]), $alg);
+        $this->queueJwks();
+
+        $this->expectException(StytchException::class);
+        $this->expectExceptionMessage('JWT is not a Connected Apps access token');
+
+        $this->callMethod($method, $token);
+    }
+
+    #[DataProvider('idpMethods')]
     public function testAuthorizationCheckFetchesPolicyOnce(string $method, string $alg): void
     {
         $isB2B = $method === 'b2b idp';

@@ -176,7 +176,7 @@ final class MLDSA44Test extends TestCase
         $token = $this->sign($this->sessionClaims([
             'https://stytch.com/organization' => [
                 'organization_id' => 'organization-test-1',
-                'organization_slug' => 'test-org',
+                'slug' => 'test-org',
             ],
         ]), $alg);
         $this->queueJwks();
@@ -186,6 +186,7 @@ final class MLDSA44Test extends TestCase
 
         $this->assertSame('client-test-1', $session->memberId);
         $this->assertSame('organization-test-1', $session->organizationId);
+        $this->assertSame('test-org', $session->organizationSlug);
         $this->assertInstanceOf(B2BAuthenticateJwtResponse::class, $response);
         $this->assertSame(['/v1/b2b/sessions/jwks/' . self::fixtures()['project_id']], $this->requestedPaths());
     }

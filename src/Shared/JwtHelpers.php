@@ -233,10 +233,7 @@ class JwtHelpers
         $result = self::authenticateJwtLocal($jwks, $jwt, $projectId, $options);
         $payload = $result['payload'];
 
-        // Session JWTs are signed with the same project keys as M2M tokens
-        if (array_key_exists(self::SESSION_CLAIM, $payload)) {
-            throw new StytchException('JWT is not an M2M token', 0);
-        }
+        self::rejectSessionJwt($payload, 'JWT is not an M2M token');
 
         $scope = $payload['scope'] ?? null;
         if (!is_string($scope)) {
@@ -259,7 +256,7 @@ class JwtHelpers
      * @param array $options Validation options (same as authenticateJwtLocal)
      * @return array Associative array with 'subject', 'scope', 'scopes', 'audience', 'expires_at', 'issued_at',
      *   'issuer', 'not_before', 'token_type', 'organization' (null if the token has none), and 'custom_claims'
-     * @throws StytchException If validation fails
+     * @throws StytchException If validation fails, or if the JWT is a session JWT
      */
     public static function introspectAccessTokenLocal(
         array $jwks,
@@ -269,6 +266,8 @@ class JwtHelpers
     ): array {
         $result = self::authenticateJwtLocal($jwks, $jwt, $projectId, $options);
         $payload = $result['payload'];
+
+        self::rejectSessionJwt($payload, 'JWT is not a Connected Apps access token');
 
         $organization = $payload[self::ORGANIZATION_CLAIM] ?? null;
         $scope = $payload['scope'] ?? null;
@@ -289,6 +288,20 @@ class JwtHelpers
                 ['scope' => true, 'client_id' => true, 'token_type' => true]
             ),
         ];
+    }
+
+    /**
+     * Reject session JWTs, which are signed with the same project keys as access tokens
+     *
+     * @param array $payload JWT payload
+     * @param string $message Error message
+     * @throws StytchException If the JWT is a session JWT
+     */
+    private static function rejectSessionJwt(array $payload, string $message): void
+    {
+        if (array_key_exists(self::SESSION_CLAIM, $payload)) {
+            throw new StytchException($message, 0);
+        }
     }
 
     /**
