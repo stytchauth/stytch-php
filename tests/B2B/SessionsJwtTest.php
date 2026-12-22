@@ -381,7 +381,6 @@ class SessionsJwtTest extends TestCase
     {
         $testData = $this->createTestOrganizationAndMember();
         $organizationId = $testData['organization']->organizationId;
-        $organizationSlug = $testData['organization']->organizationSlug;
         $email = $testData['email'];
 
         // Set password and authenticate
@@ -404,8 +403,5 @@ class SessionsJwtTest extends TestCase
 
         // Verify organization information is present
         $this->assertEquals($organizationId, $jwtAuthResponse->memberSession->organizationId);
-
-        // Note: Organization slug is stored in the JWT claim but not necessarily in the MemberSession object
-        // The important thing is that the organization ID matches
     }
 }
