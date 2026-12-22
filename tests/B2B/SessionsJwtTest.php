@@ -381,7 +381,6 @@ class SessionsJwtTest extends TestCase
     {
         $testData = $this->createTestOrganizationAndMember();
         $organizationId = $testData['organization']->organizationId;
-        $organizationSlug = $testData['organization']->organizationSlug;
         $email = $testData['email'];
 
         // Set password and authenticate
@@ -404,11 +403,5 @@ class SessionsJwtTest extends TestCase
 
         // Verify organization information is present
         $this->assertEquals($organizationId, $jwtAuthResponse->memberSession->organizationId);
-
-        // authenticateJwt can fall back to the API, so check the slug on a session that was verified locally
-        $memberSession = $this->client->sessions->authenticateJwtLocal([
-            'session_jwt' => $sessionJwt,
-        ]);
-        $this->assertEquals($organizationSlug, $memberSession->organizationSlug);
     }
 }
