@@ -140,6 +140,17 @@ final class AuthenticateJwtTest extends TestCase
         $this->assertSame(['GET /v1/b2b/sessions/jwks/' . self::PROJECT_ID], $this->requestLog());
     }
 
+    public function testB2BAuthenticateJwtLocalReturnsOrganization(): void
+    {
+        $client = $this->b2bClient();
+        $this->queueJwks();
+
+        $memberSession = $client->sessions->authenticateJwtLocal(['session_jwt' => $this->b2bJwt()]);
+
+        $this->assertSame('organization-test-1', $memberSession->organizationId);
+        $this->assertSame('test-org', $memberSession->organizationSlug);
+    }
+
     public function testB2BAsyncReturnsLocalResponse(): void
     {
         $client = $this->b2bClient();
@@ -234,7 +245,7 @@ final class AuthenticateJwtTest extends TestCase
             ],
             'https://stytch.com/organization' => [
                 'organization_id' => 'organization-test-1',
-                'organization_slug' => 'test-org',
+                'slug' => 'test-org',
             ],
         ], $overrides));
     }
