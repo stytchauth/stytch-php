@@ -405,7 +405,10 @@ class SessionsJwtTest extends TestCase
         // Verify organization information is present
         $this->assertEquals($organizationId, $jwtAuthResponse->memberSession->organizationId);
 
-        // Note: Organization slug is stored in the JWT claim but not necessarily in the MemberSession object
-        // The important thing is that the organization ID matches
+        // authenticateJwt can fall back to the API, so check the slug on a session that was verified locally
+        $memberSession = $this->client->sessions->authenticateJwtLocal([
+            'session_jwt' => $sessionJwt,
+        ]);
+        $this->assertEquals($organizationSlug, $memberSession->organizationSlug);
     }
 }
