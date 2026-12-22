@@ -121,6 +121,41 @@ $client->users->createAsync(['email' => 'user@example.com'])
     });
 ```
 
+## Verifying JWTs Locally
+
+Local JWT verification (`sessions->authenticateJwtLocal`, `sessions->authenticateJwt`, and `Stytch\Shared\JwtHelpers::authenticateJwtLocal`) accepts tokens signed with RS256 or ML-DSA-44.
+
+`JwtHelpers::authenticateJwtLocal` checks the signature, issuer, audience, and times, but not the scopes or the type of token. If you use it to verify M2M or Connected Apps access tokens, check the scopes yourself and reject session JWTs. Both claims are in the `payload` that it returns:
+
+```php
+use Stytch\Shared\JwtHelpers;
+
+// Fetch your project's JWKS and index the keys by kid. This endpoint needs no credentials.
+$response = (new \GuzzleHttp\Client())->get("https://api.stytch.com/v1/sessions/jwks/{$projectId}");
+$jwks = array_column(json_decode($response->getBody()->getContents(), true)['keys'], null, 'kid');
+
+$payload = JwtHelpers::authenticateJwtLocal($jwks, $accessToken, $projectId)['payload'];
+
+$isSessionJwt = isset($payload['https://stytch.com/session']);
+$scopes = explode(' ', $payload['scope'] ?? '');
+if ($isSessionJwt || !in_array('read:users', $scopes, true)) {
+    // Reject the token
+}
+```
+
+- Cache the JWKS for about 5 minutes, as the SDK does, instead of fetching it for every token. New keys are picked up when the cache expires.
+- For B2B projects, use `/v1/b2b/sessions/jwks/{$projectId}`. For test projects, use `https://test.stytch.com`.
+- Don't build the JWKS from `sessions->getJWKS()`, which leaves out the key data that ML-DSA-44 needs.
+- The helper only accepts an issuer that contains your project ID. If a token was issued through a custom domain, its `iss` can be `https://<your domain>` without the project ID, and the helper rejects it.
+
+ML-DSA-44 needs PHP 8.4 or newer with OpenSSL 3.5 or newer. Both are required. The SDK's ML-DSA-44 tests run in the `php:8.4-cli-trixie` image. To check your PHP:
+
+```bash
+php -r 'echo PHP_VERSION, " ", OPENSSL_VERSION_TEXT, "\n";'
+```
+
+On other runtimes, verifying an ML-DSA-44 token throws `Stytch\Core\MLDSAUnsupportedException` (a subclass of `StytchException`), and RS256 tokens still verify as before. `sessions->authenticateJwt` does not throw it, because it falls back to the Stytch API when a token cannot be verified locally.
+
 ## Error Handling
 
 The SDK throws `StytchException` for API errors:
@@ -159,6 +194,13 @@ $client->users->getAsync(['user_id' => 'invalid-id'])
 
 - PHP 8.1 or higher
 - Guzzle HTTP client
+- PHP 8.4 or higher with OpenSSL 3.5 or higher, only to verify ML-DSA-44 JWTs locally (see [Verifying JWTs Locally](#verifying-jwts-locally))
+
+## Upgrading to 4.0
+
+Version 4.0 adds local verification of JWTs signed with ML-DSA-44. See [Verifying JWTs Locally](#verifying-jwts-locally) for the PHP and OpenSSL versions that it needs.
+
+**Breaking change:** local verification only accepts RS256 and ML-DSA-44. Those are the only algorithms that Stytch signs JWTs with, so this only affects code that passes its own keys to `JwtHelpers::authenticateJwtLocal`.
 
 ## Upgrading to 2.0
 

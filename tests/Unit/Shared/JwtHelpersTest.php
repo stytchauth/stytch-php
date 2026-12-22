@@ -399,6 +399,15 @@ class JwtHelpersTest extends TestCase
         $this->assertFalse($result);
     }
 
+    public function testAuthenticateJwtLocalKidNotAString(): void
+    {
+        $this->expectException(StytchException::class);
+        $this->expectExceptionMessage('JWT header kid must be a string');
+
+        $header = JWT::urlsafeB64Encode(json_encode(['alg' => 'RS256', 'kid' => ['test-key-id']]));
+        JwtHelpers::authenticateJwtLocal($this->testJwks, "{$header}.e30.", $this->projectId);
+    }
+
     public function testAuthenticateJwtLocalInvalidFormat(): void
     {
         $this->expectException(StytchException::class);

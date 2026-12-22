@@ -43,3 +43,28 @@ jobs:
 
       - name: Run unit tests
         run: vendor/bin/phpunit --no-coverage
+
+  test-mldsa:
+    # The setup-php runners link OpenSSL 3.0, where the ML-DSA-44 tests are skipped.
+    runs-on: ubuntu-latest-public
+    permissions:
+      contents: read
+
+    name: "Run tests with ML-DSA-44 support"
+    steps:
+      - uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3.7.0
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.4"
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, mysql, pgsql
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress
+
+      - name: Run unit tests
+        run: >
+          docker run --rm -v "$PWD":/app -w /app -e STYTCH_REQUIRE_MLDSA=1
+          php:8.4-cli-trixie vendor/bin/phpunit --no-coverage

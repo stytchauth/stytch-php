@@ -4,5 +4,5 @@ namespace Stytch;
 
 final class Version
 {
-    public const VERSION = '3.1.3';
+    public const VERSION = '4.0.0';
 }

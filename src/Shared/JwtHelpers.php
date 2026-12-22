@@ -5,6 +5,7 @@ namespace Stytch\Shared;
 use Firebase\JWT\JWT;
 use Firebase\JWT\JWK;
 use Firebase\JWT\Key;
+use Stytch\Core\MLDSAUnsupportedException;
 use Stytch\Core\StytchException;
 
 /**
@@ -23,6 +24,8 @@ class JwtHelpers
     /**
      * Authenticate a JWT locally using JWKS
      *
+     * Accepts JWTs signed with RS256 or ML-DSA-44. ML-DSA-44 needs PHP 8.4 or newer with OpenSSL 3.5 or newer.
+     *
      * @param array $jwks JWKS data indexed by 'kid'
      * @param string $jwt JWT string to validate
      * @param string $projectId Stytch project ID
@@ -31,6 +34,7 @@ class JwtHelpers
      *   - max_token_age_seconds: Maximum age of token in seconds (default: null)
      *   - current_date: Current date for timestamp comparison (default: now)
      * @return array Associative array with 'payload' and 'custom_claims'
+     * @throws MLDSAUnsupportedException If the JWT is signed with ML-DSA-44 and this PHP runtime cannot verify it
      * @throws StytchException If validation fails
      */
     public static function authenticateJwtLocal(
@@ -58,6 +62,9 @@ class JwtHelpers
         }
 
         $kid = $header['kid'];
+        if (!is_string($kid)) {
+            throw new StytchException('JWT header kid must be a string', 0);
+        }
 
         // Find matching key in JWKS
         if (!isset($jwks[$kid])) {
@@ -66,9 +73,17 @@ class JwtHelpers
 
         $jwk = $jwks[$kid];
 
-        // Convert JWK to Key object using firebase/php-jwt's JWK parser
+        // The header's alg picks the one key type and the one algorithm that can verify this JWT
+        [$decoder, $parseKey] = match ($header['alg'] ?? null) {
+            'RS256' => [JWT::class, self::parseRsaKey(...)],
+            MLDSA44::ALG => [MLDSA44::class, MLDSA44::parseKey(...)],
+            default => throw new StytchException('Unsupported JWT algorithm', 0),
+        };
+
         try {
-            $key = JWK::parseKey($jwk);
+            $key = $parseKey($jwk);
+        } catch (MLDSAUnsupportedException $e) {
+            throw $e;
         } catch (\Exception $e) {
             throw new StytchException('Failed to parse JWK: ' . $e->getMessage(), 0, null, $e);
         }
@@ -78,7 +93,7 @@ class JwtHelpers
 
         // Decode and validate JWT
         try {
-            $payload = JWT::decode($jwt, $key);
+            $payload = $decoder::decode($jwt, $key);
         } catch (\Exception $e) {
             throw new StytchException('Could not verify JWT: ' . $e->getMessage(), 0, null, $e);
         } finally {
@@ -133,6 +148,23 @@ class JwtHelpers
             'payload' => $payload,
             'custom_claims' => $customClaims,
         ];
+    }
+
+    /**
+     * Convert an RSA JWK to a Key object using firebase/php-jwt's JWK parser
+     *
+     * @param array $jwk JWK data
+     * @return Key
+     * @throws \UnexpectedValueException If the JWK is not a valid RSA key
+     */
+    private static function parseRsaKey(array $jwk): Key
+    {
+        $key = ($jwk['kty'] ?? null) === 'RSA' ? JWK::parseKey($jwk) : null;
+        if ($key === null) {
+            throw new \UnexpectedValueException('RS256 needs an RSA key');
+        }
+
+        return $key;
     }
 
     /**
