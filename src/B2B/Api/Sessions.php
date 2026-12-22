@@ -552,7 +552,7 @@ class Sessions
         }
 
         $organizationId = $orgClaim['organization_id'] ?? '';
-        $organizationSlug = $orgClaim['organization_slug'] ?? '';
+        $organizationSlug = $orgClaim['slug'] ?? '';
         $memberId = $payload['sub'] ?? '';
 
         // RBAC authorization check

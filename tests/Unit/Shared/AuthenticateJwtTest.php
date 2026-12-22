@@ -234,7 +234,7 @@ final class AuthenticateJwtTest extends TestCase
             ],
             'https://stytch.com/organization' => [
                 'organization_id' => 'organization-test-1',
-                'organization_slug' => 'test-org',
+                'slug' => 'test-org',
             ],
         ], $overrides));
     }
