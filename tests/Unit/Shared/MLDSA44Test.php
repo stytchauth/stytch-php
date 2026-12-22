@@ -47,6 +47,8 @@ final class MLDSA44Test extends TestCase
         yield 'wrong audience' => ['wrong_aud_mldsa', 'Invalid audience'];
         yield 'wrong issuer' => ['wrong_iss_mldsa', 'Invalid issuer'];
         yield 'unknown kid' => ['unknown_kid_mldsa', 'No matching key found in JWKS'];
+        // The fixture file expects unknown_kid here, because other SDKs drop unusable keys when they load the JWKS.
+        // This SDK keeps every key and parses only the one that the token names, so the parsing error is reported.
         yield 'AKP key with an empty pub' => ['empty_pub_kid_mldsa', 'Failed to parse JWK'];
         yield 'ML-DSA-44 alg with an RSA kid' => ['mldsa_alg_with_rsa_kid', 'Failed to parse JWK'];
         yield 'RS256 alg with an AKP kid' => ['rs256_alg_with_akp_kid', 'Failed to parse JWK'];
@@ -158,6 +160,31 @@ final class MLDSA44Test extends TestCase
         $this->verify("{$header}.{$payload}.{$signature}");
     }
 
+    public function testRejectsEcKeyLabelledRs256(): void
+    {
+        $ec = openssl_pkey_get_details(openssl_pkey_new([
+            'private_key_type' => OPENSSL_KEYTYPE_EC,
+            'curve_name' => 'prime256v1',
+        ]))['ec'];
+        $jwks = [self::kid('RSA') => [
+            'kty' => 'EC',
+            'alg' => 'RS256',
+            'kid' => self::kid('RSA'),
+            'crv' => 'P-256',
+            'x' => JWT::urlsafeB64Encode($ec['x']),
+            'y' => JWT::urlsafeB64Encode($ec['y']),
+        ]];
+
+        $this->expectException(StytchException::class);
+        $this->expectExceptionMessage('Failed to parse JWK');
+
+        JwtHelpers::authenticateJwtLocal(
+            $jwks,
+            self::fixtures()['tokens']['valid_rs256']['token'],
+            self::fixtures()['project_id']
+        );
+    }
+
     public function testRejectsAkpKeyWithAnotherAlg(): void
     {
         $jwks = self::jwks();
@@ -171,6 +198,36 @@ final class MLDSA44Test extends TestCase
             self::fixtures()['tokens']['valid_mldsa']['token'],
             self::fixtures()['project_id']
         );
+    }
+
+    /**
+     * The README's recipe for fetching the JWKS. The API returns every field of a key, including the empty ones.
+     */
+    #[DataProvider('algorithms')]
+    public function testVerifiesWithJwksFetchedFromApi(string $alg): void
+    {
+        $token = $this->sign($this->claims(), $alg);
+        $projectId = self::fixtures()['project_id'];
+        $emptyKey = [
+            'kty' => '', 'use' => '', 'key_ops' => [], 'alg' => '', 'kid' => '',
+            'x5c' => [], 'x5tS256' => '', 'n' => '', 'e' => '', 'pub' => '',
+        ];
+        $keys = array_map(
+            static fn (string $kty): array => self::jwks()[self::kid($kty)] + $emptyKey,
+            ['RSA', 'AKP']
+        );
+        $this->mock->append(new Response(200, [], json_encode([
+            'status_code' => 200,
+            'request_id' => 'request-id-test',
+            'keys' => $keys,
+        ])));
+
+        $response = (new GuzzleClient(['handler' => HandlerStack::create($this->mock)]))
+            ->get("https://api.stytch.com/v1/sessions/jwks/{$projectId}");
+        $jwks = array_column(json_decode($response->getBody()->getContents(), true)['keys'], null, 'kid');
+        $payload = JwtHelpers::authenticateJwtLocal($jwks, $token, $projectId)['payload'];
+
+        $this->assertSame('client-test-1', $payload['sub']);
     }
 
     // Client methods

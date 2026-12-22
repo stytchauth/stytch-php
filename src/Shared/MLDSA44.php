@@ -11,6 +11,8 @@ use Stytch\Core\MLDSAUnsupportedException;
  *
  * decode() is inherited, so the claim checks are the same as for RS256. This class only replaces
  * the list of algorithms that decode() accepts.
+ *
+ * @internal
  */
 class MLDSA44 extends JWT
 {

@@ -123,6 +123,25 @@ final class AuthenticateJwtTest extends TestCase
         ], $this->requestLog());
     }
 
+    public function testConsumerKidNotAStringFallsBackToApi(): void
+    {
+        $client = $this->consumerClient();
+        $this->queueJwks();
+        $this->mock->append(new Response(401, [], json_encode(['status_code' => 401])));
+        $header = JWT::urlsafeB64Encode(json_encode(['alg' => 'RS256', 'kid' => [self::KID]]));
+
+        try {
+            $client->sessions->authenticateJwt(['session_jwt' => "{$header}.e30."]);
+            $this->fail('Expected the API to reject the token');
+        } catch (StytchException $e) {
+            $this->assertSame(401, $e->getCode());
+        }
+        $this->assertSame([
+            'GET /v1/sessions/jwks/' . self::PROJECT_ID,
+            'POST /v1/sessions/authenticate',
+        ], $this->requestLog());
+    }
+
     public function testB2BReturnsLocalResponseWithoutCallingApi(): void
     {
         $client = $this->b2bClient();

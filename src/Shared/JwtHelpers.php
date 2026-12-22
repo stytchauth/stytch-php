@@ -62,6 +62,9 @@ class JwtHelpers
         }
 
         $kid = $header['kid'];
+        if (!is_string($kid)) {
+            throw new StytchException('JWT header kid must be a string', 0);
+        }
 
         // Find matching key in JWKS
         if (!isset($jwks[$kid])) {
@@ -71,15 +74,14 @@ class JwtHelpers
         $jwk = $jwks[$kid];
 
         // The header's alg picks the one key type and the one algorithm that can verify this JWT
-        $alg = $header['alg'] ?? null;
-        $decoder = match ($alg) {
-            'RS256' => JWT::class,
-            MLDSA44::ALG => MLDSA44::class,
+        [$decoder, $parseKey] = match ($header['alg'] ?? null) {
+            'RS256' => [JWT::class, self::parseRsaKey(...)],
+            MLDSA44::ALG => [MLDSA44::class, MLDSA44::parseKey(...)],
             default => throw new StytchException('Unsupported JWT algorithm', 0),
         };
 
         try {
-            $key = $alg === MLDSA44::ALG ? MLDSA44::parseKey($jwk) : self::parseRsaKey($jwk);
+            $key = $parseKey($jwk);
         } catch (MLDSAUnsupportedException $e) {
             throw $e;
         } catch (\Exception $e) {

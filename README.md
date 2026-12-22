@@ -130,7 +130,10 @@ Local JWT verification (`sessions->authenticateJwtLocal`, `sessions->authenticat
 ```php
 use Stytch\Shared\JwtHelpers;
 
-// $jwks is your project's JWKS, as an array of keys indexed by kid
+// Fetch your project's JWKS and index the keys by kid. This endpoint needs no credentials.
+$response = (new \GuzzleHttp\Client())->get("https://api.stytch.com/v1/sessions/jwks/{$projectId}");
+$jwks = array_column(json_decode($response->getBody()->getContents(), true)['keys'], null, 'kid');
+
 $payload = JwtHelpers::authenticateJwtLocal($jwks, $accessToken, $projectId)['payload'];
 
 $isSessionJwt = isset($payload['https://stytch.com/session']);
@@ -139,6 +142,11 @@ if ($isSessionJwt || !in_array('read:users', $scopes, true)) {
     // Reject the token
 }
 ```
+
+- Cache the JWKS for about 5 minutes, as the SDK does, instead of fetching it for every token. New keys are picked up when the cache expires.
+- For B2B projects, use `/v1/b2b/sessions/jwks/{$projectId}`. For test projects, use `https://test.stytch.com`.
+- Don't build the JWKS from `sessions->getJWKS()`, which leaves out the key data that ML-DSA-44 needs.
+- The helper only accepts an issuer that contains your project ID. If a token was issued through a custom domain, its `iss` can be `https://<your domain>` without the project ID, and the helper rejects it.
 
 ML-DSA-44 needs PHP 8.4 or newer with OpenSSL 3.5 or newer. Both are required. The SDK's ML-DSA-44 tests run in the `php:8.4-cli-trixie` image. To check your PHP:
 
