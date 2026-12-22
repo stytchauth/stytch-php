@@ -121,6 +121,18 @@ $client->users->createAsync(['email' => 'user@example.com'])
     });
 ```
 
+## Verifying JWTs Locally
+
+Local JWT verification (`sessions->authenticateJwtLocal`, `sessions->authenticateJwt`, and `Stytch\Shared\JwtHelpers::authenticateJwtLocal`) accepts tokens signed with RS256 or ML-DSA-44.
+
+ML-DSA-44 needs PHP 8.4 or newer with OpenSSL 3.5 or newer. Both are required. The SDK's ML-DSA-44 tests run in the `php:8.4-cli-trixie` image. To check your PHP:
+
+```bash
+php -r 'echo PHP_VERSION, " ", OPENSSL_VERSION_TEXT, "\n";'
+```
+
+On other runtimes, verifying an ML-DSA-44 token throws `Stytch\Core\MLDSAUnsupportedException` (a subclass of `StytchException`), and RS256 tokens still verify as before. `sessions->authenticateJwt` does not throw it, because it falls back to the Stytch API when a token cannot be verified locally.
+
 ## Error Handling
 
 The SDK throws `StytchException` for API errors:
@@ -159,6 +171,13 @@ $client->users->getAsync(['user_id' => 'invalid-id'])
 
 - PHP 8.1 or higher
 - Guzzle HTTP client
+- PHP 8.4 or higher with OpenSSL 3.5 or higher, only to verify ML-DSA-44 JWTs locally (see [Verifying JWTs Locally](#verifying-jwts-locally))
+
+## Upgrading to 4.0
+
+Version 4.0 adds local verification of JWTs signed with ML-DSA-44. See [Verifying JWTs Locally](#verifying-jwts-locally) for the PHP and OpenSSL versions that it needs.
+
+**Breaking change:** local verification only accepts RS256 and ML-DSA-44. Those are the only algorithms that Stytch signs JWTs with, so this only affects code that passes its own keys to `JwtHelpers::authenticateJwtLocal`.
 
 ## Upgrading to 2.0
 
